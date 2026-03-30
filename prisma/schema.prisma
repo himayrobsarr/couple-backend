@@ -1,0 +1,325 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum CoupleMemberRole {
+  OWNER
+  MEMBER
+}
+
+enum PlanCategory {
+  DATE
+  OUTING
+  TRIP
+  WISHLIST
+  CELEBRATION
+  PURCHASE
+  INTIMATE
+  OTHER
+}
+
+enum PlanStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+}
+
+enum TaskStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+}
+
+enum PriorityLevel {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum MediaType {
+  IMAGE
+  VIDEO
+}
+
+enum StorageProvider {
+  GOOGLE_DRIVE
+  S3
+  CLOUDINARY
+  LOCAL
+  OTHER
+}
+
+enum RecurrenceType {
+  NONE
+  YEARLY
+}
+
+enum EntityType {
+  USER
+  COUPLE
+  PLAN
+  TASK
+  MEDIA
+  SPECIAL_DATE
+  SESSION
+}
+
+enum ActivityAction {
+  CREATED
+  UPDATED
+  DELETED
+  COMPLETED
+  REOPENED
+  LOGGED_IN
+  LOGGED_OUT
+  UPLOADED
+  LINKED
+  UNLINKED
+  CHANGED_STATUS
+  CHANGED_PREFERENCES
+}
+
+model User {
+  id                       String         @id @default(cuid())
+  name                     String
+  email                    String         @unique
+  passwordHash             String         @map("password_hash")
+  avatarUrl                String?        @map("avatar_url")
+  isActive                 Boolean        @default(true) @map("is_active")
+  prefersDarkMode          Boolean        @default(true) @map("prefers_dark_mode")
+  hideSensitiveByDefault   Boolean        @default(true) @map("hide_sensitive_by_default")
+  lastLoginAt              DateTime?      @map("last_login_at")
+  createdAt                DateTime       @default(now()) @map("created_at")
+  updatedAt                DateTime       @updatedAt @map("updated_at")
+
+  memberships              CoupleMember[]
+  createdPlans             Plan[]         @relation("PlanCreatedBy")
+  assignedPlans            Plan[]         @relation("PlanAssignedTo")
+  createdTasks             Task[]         @relation("TaskCreatedBy")
+  assignedTasks            Task[]         @relation("TaskAssignedTo")
+  uploadedMedia            MediaAsset[]
+  createdSpecialDates      SpecialDate[]  @relation("SpecialDateCreatedBy")
+  sessions                 UserSession[]
+  activityLogs             ActivityLog[]
+
+  @@map("users")
+}
+
+model Couple {
+  id                       String         @id @default(cuid())
+  name                     String
+  slug                     String         @unique
+  createdAt                DateTime       @default(now()) @map("created_at")
+  updatedAt                DateTime       @updatedAt @map("updated_at")
+
+  members                  CoupleMember[]
+  plans                    Plan[]
+  tasks                    Task[]
+  mediaAssets              MediaAsset[]
+  specialDates             SpecialDate[]
+  activityLogs             ActivityLog[]
+
+  @@map("couples")
+}
+
+model CoupleMember {
+  id                       String            @id @default(cuid())
+  coupleId                 String            @map("couple_id")
+  userId                   String            @map("user_id")
+  role                     CoupleMemberRole  @default(MEMBER)
+  joinedAt                 DateTime          @default(now()) @map("joined_at")
+
+  couple                   Couple            @relation(fields: [coupleId], references: [id], onDelete: Cascade)
+  user                     User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([coupleId, userId])
+  @@map("couple_members")
+}
+
+model Plan {
+  id                             String         @id @default(cuid())
+  coupleId                       String         @map("couple_id")
+  title                          String
+  description                    String?
+  category                       PlanCategory   @default(OTHER)
+  status                         PlanStatus     @default(PENDING)
+  priority                       PriorityLevel?
+  plannedFor                     DateTime?      @map("planned_for")
+  completedAt                    DateTime?      @map("completed_at")
+  coverMediaId                   String?        @unique @map("cover_media_id")
+  isSensitive                    Boolean        @default(false) @map("is_sensitive")
+  requiresMemoryOnCompletion     Boolean        @default(false) @map("requires_memory_on_completion")
+  createdByUserId                String         @map("created_by_user_id")
+  assignedToUserId               String?        @map("assigned_to_user_id")
+  position                       Int            @default(0)
+  createdAt                      DateTime       @default(now()) @map("created_at")
+  updatedAt                      DateTime       @updatedAt @map("updated_at")
+  deletedAt                      DateTime?      @map("deleted_at")
+
+  couple                         Couple         @relation(fields: [coupleId], references: [id], onDelete: Cascade)
+  createdBy                      User           @relation("PlanCreatedBy", fields: [createdByUserId], references: [id])
+  assignedTo                     User?          @relation("PlanAssignedTo", fields: [assignedToUserId], references: [id])
+  coverMedia                     MediaAsset?    @relation("PlanCoverMedia", fields: [coverMediaId], references: [id], onDelete: SetNull)
+  tasks                          Task[]
+  mediaLinks                     PlanMedia[]
+
+  @@index([coupleId, status, category])
+  @@index([coupleId, plannedFor])
+  @@index([coupleId, deletedAt])
+  @@map("plans")
+}
+
+model Task {
+  id                       String         @id @default(cuid())
+  coupleId                 String         @map("couple_id")
+  planId                   String?        @map("plan_id")
+  title                    String
+  description              String?
+  status                   TaskStatus     @default(PENDING)
+  priority                 PriorityLevel?
+  dueDate                  DateTime?      @map("due_date")
+  completedAt              DateTime?      @map("completed_at")
+  isSensitive              Boolean        @default(false) @map("is_sensitive")
+  createdByUserId          String         @map("created_by_user_id")
+  assignedToUserId         String?        @map("assigned_to_user_id")
+  position                 Int            @default(0)
+  createdAt                DateTime       @default(now()) @map("created_at")
+  updatedAt                DateTime       @updatedAt @map("updated_at")
+  deletedAt                DateTime?      @map("deleted_at")
+
+  couple                   Couple         @relation(fields: [coupleId], references: [id], onDelete: Cascade)
+  plan                     Plan?          @relation(fields: [planId], references: [id], onDelete: SetNull)
+  createdBy                User           @relation("TaskCreatedBy", fields: [createdByUserId], references: [id])
+  assignedTo               User?          @relation("TaskAssignedTo", fields: [assignedToUserId], references: [id])
+  mediaLinks               TaskMedia[]
+
+  @@index([coupleId, status])
+  @@index([coupleId, planId])
+  @@index([coupleId, dueDate])
+  @@index([coupleId, deletedAt])
+  @@map("tasks")
+}
+
+model MediaAsset {
+  id                       String           @id @default(cuid())
+  coupleId                 String           @map("couple_id")
+  uploaderUserId           String           @map("uploader_user_id")
+  storageProvider          StorageProvider  @map("storage_provider")
+  storageFileId            String           @map("storage_file_id")
+  storageFolderId          String?          @map("storage_folder_id")
+  url                      String
+  previewUrl               String?          @map("preview_url")
+  thumbnailUrl             String?          @map("thumbnail_url")
+  mimeType                 String           @map("mime_type")
+  mediaType                MediaType        @map("media_type")
+  sizeBytes                BigInt           @map("size_bytes")
+  durationSeconds          Int?             @map("duration_seconds")
+  width                    Int?
+  height                   Int?
+  caption                  String?
+  isSensitive              Boolean          @default(false) @map("is_sensitive")
+  capturedAt               DateTime?        @map("captured_at")
+  createdAt                DateTime         @default(now()) @map("created_at")
+  deletedAt                DateTime?        @map("deleted_at")
+
+  couple                   Couple           @relation(fields: [coupleId], references: [id], onDelete: Cascade)
+  uploader                 User             @relation(fields: [uploaderUserId], references: [id])
+  planCoverFor             Plan?            @relation("PlanCoverMedia")
+  planLinks                PlanMedia[]
+  taskLinks                TaskMedia[]
+
+  @@index([coupleId, mediaType, createdAt])
+  @@index([coupleId, isSensitive])
+  @@index([coupleId, deletedAt])
+  @@map("media_assets")
+}
+
+model PlanMedia {
+  id                       String         @id @default(cuid())
+  planId                   String         @map("plan_id")
+  mediaAssetId             String         @map("media_asset_id")
+  sortOrder                Int            @default(0) @map("sort_order")
+  createdAt                DateTime       @default(now()) @map("created_at")
+
+  plan                     Plan           @relation(fields: [planId], references: [id], onDelete: Cascade)
+  mediaAsset               MediaAsset     @relation(fields: [mediaAssetId], references: [id], onDelete: Cascade)
+
+  @@unique([planId, mediaAssetId])
+  @@index([planId, sortOrder])
+  @@map("plan_media")
+}
+
+model TaskMedia {
+  id                       String         @id @default(cuid())
+  taskId                   String         @map("task_id")
+  mediaAssetId             String         @map("media_asset_id")
+  sortOrder                Int            @default(0) @map("sort_order")
+  createdAt                DateTime       @default(now()) @map("created_at")
+
+  task                     Task           @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  mediaAsset               MediaAsset     @relation(fields: [mediaAssetId], references: [id], onDelete: Cascade)
+
+  @@unique([taskId, mediaAssetId])
+  @@index([taskId, sortOrder])
+  @@map("task_media")
+}
+
+model SpecialDate {
+  id                       String          @id @default(cuid())
+  coupleId                 String          @map("couple_id")
+  title                    String
+  description              String?
+  date                     DateTime
+  recurrenceType           RecurrenceType  @default(NONE) @map("recurrence_type")
+  remindDaysBefore         Int?            @map("remind_days_before")
+  createdByUserId          String          @map("created_by_user_id")
+  createdAt                DateTime        @default(now()) @map("created_at")
+  updatedAt                DateTime        @updatedAt @map("updated_at")
+  deletedAt                DateTime?       @map("deleted_at")
+
+  couple                   Couple          @relation(fields: [coupleId], references: [id], onDelete: Cascade)
+  createdBy                User            @relation("SpecialDateCreatedBy", fields: [createdByUserId], references: [id])
+
+  @@index([coupleId, date])
+  @@index([coupleId, deletedAt])
+  @@map("special_dates")
+}
+
+model ActivityLog {
+  id                       String          @id @default(cuid())
+  coupleId                 String          @map("couple_id")
+  actorUserId              String?         @map("actor_user_id")
+  entityType               EntityType      @map("entity_type")
+  entityId                 String          @map("entity_id")
+  action                   ActivityAction
+  metadata                 Json?
+  createdAt                DateTime        @default(now()) @map("created_at")
+
+  couple                   Couple          @relation(fields: [coupleId], references: [id], onDelete: Cascade)
+  actor                    User?           @relation(fields: [actorUserId], references: [id])
+
+  @@index([coupleId, createdAt])
+  @@index([entityType, entityId])
+  @@map("activity_logs")
+}
+
+model UserSession {
+  id                       String         @id @default(cuid())
+  userId                   String         @map("user_id")
+  refreshTokenHash         String         @map("refresh_token_hash")
+  userAgent                String?        @map("user_agent")
+  ipAddress                String?        @map("ip_address")
+  expiresAt                DateTime       @map("expires_at")
+  revokedAt                DateTime?      @map("revoked_at")
+  createdAt                DateTime       @default(now()) @map("created_at")
+
+  user                     User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+  @@index([userId, revokedAt])
+  @@map("user_sessions")
+}
